@@ -1,0 +1,116 @@
+
+import numpy as np
+from scipy.sparse import csr_matrix
+import matplotlib.pyplot as plt
+
+MU_FRICCION = 0.0350
+GAMMA_UNI = 0.0100
+ALPHA_VACIO = 0.9965
+ALPHA_ECOMP = 1.0 / 137.035999
+GAMMA_ROBIN = 1.5000
+BETA_POZO = 0.1700
+PHI_AUREO = (1.0 + np.sqrt(5.0)) / 2.0
+
+MU_UNIF = MU_FRICCION + ALPHA_ECOMP
+LAMBDA_LOG = float(np.log(1.0 / GAMMA_UNI))
+OMEGA_GARGANTA = ALPHA_VACIO - (LAMBDA_LOG * MU_UNIF)
+VENTANA_AUREA = 1.0 / (PHI_AUREO ** 2)
+
+dist_euclidiana_km = np.linspace(10.0, 1000.0, 200)
+prox_euclidiana = 100.0 * np.exp(-dist_euclidiana_km / 220.0)
+prox_relacional_csr = 100.0 * ((dist_euclidiana_km / 10.0) ** (-BETA_POZO * 2.1))
+
+t_mem = np.linspace(0.0, 50.0, 200)
+pulso_extractivo = np.exp(-((t_mem - 10.0) ** 2) / (2.0 * (2.5 ** 2)))
+resp_bigdata_instantanea = pulso_extractivo * 100.0
+resp_territorio_caputo = np.zeros_like(t_mem)
+acum = 0.0
+dt = float(t_mem.item(1) - t_mem.item(0))
+for i in range(len(t_mem)):
+    acum = acum * np.exp(-MU_UNIF * 0.45 * dt) + float(pulso_extractivo.item(i)) * dt * 14.5
+    resp_territorio_caputo.put(i, min(100.0, acum))
+
+presion_socioambiental = np.linspace(0.10, 1.15, 150)
+trayectoria_determinista = 100.0 * np.maximum(0.0, 1.0 - (presion_socioambiental ** 1.2))
+trayectoria_agencia_aurea = 100.0 / (1.0 + np.exp(OMEGA_GARGANTA * 12.0 * (presion_socioambiental - OMEGA_GARGANTA)))
+
+n_nodos = 30
+pos_t = np.linspace(0.0, 1.0, n_nodos)
+dist_t = np.abs(pos_t[:, None] - pos_t[None, :])
+permeabilidad_frontera = np.linspace(0.02, 1.0, 60)
+cohesion_territorial = []
+
+for perm in permeabilidad_frontera:
+    filas, cols, vals = [], [], []
+    for r in range(n_nodos):
+        for c in range(n_nodos):
+            d_ij = float(dist_t.item((r, c)))
+            if r != c and d_ij <= 0.25:
+                a_ij = ALPHA_VACIO * ((1.0 + GAMMA_ROBIN * (d_ij ** 2)) ** (-MU_FRICCION))
+                w_ij = 1.0 / ((d_ij + 0.02) ** a_ij)
+                if (r < 15 and c >= 15) or (r >= 15 and c < 15):
+                    w_ij *= float(perm)
+                filas.append(r); cols.append(c); vals.append(w_ij)
+    A = csr_matrix((vals, (filas, cols)), shape=(n_nodos, n_nodos)).toarray()
+    gr = np.sum(A, axis=1) + 1e-12
+    D_is = np.diag(1.0 / np.sqrt(gr))
+    L_n = np.eye(n_nodos) - (D_is @ A @ D_is)
+    cohesion_territorial.append(float((np.sort(np.real(np.linalg.eigvalsh(L_n))) / 2.0).item(1)))
+
+coh_norm = np.array(cohesion_territorial) / float(np.max(cohesion_territorial)) * 100.0
+coh_frontera_cerrada = float(coh_norm.item(0))
+coh_frontera_robin = float(coh_norm.item(-1))
+
+print("=" * 78)
+print("   RECONSTRUCCIÓN EPISTEMOLÓGICA DE LA GEOGRAFÍA Y CS. SOCIALES (U4)")
+print("=" * 78)
+print(f"1. ESPACIO TOPOLÓGICO RELACIONAL vs. CONTENEDOR EUCLIDIANO:")
+print(f"   Proximidad a 800 km (Euclidiana)     : {float(np.interp(800.0, dist_euclidiana_km, prox_euclidiana)):.2f} % (Aislamiento métrico)")
+print(f"   Proximidad a 800 km (Red CSR U4)     : {float(np.interp(800.0, dist_euclidiana_km, prox_relacional_csr)):.2f} % (Teleconexión / Flujos)")
+print("-" * 78)
+print(f"2. ONTOLOGÍA RELACIONAL (FRONTERA ABIERTA ROBIN vs. CARTESIANA CERRADA):")
+print(f"   Cohesión Territorio Fragmentado      : {coh_frontera_cerrada:.1f} % (Frontera colonial cerrada)")
+print(f"--> COHESIÓN TERRITORIO VIVO ROBIN (U4) : {coh_frontera_robin:.1f} % (Invariancia A_int + Onsager)")
+print("=" * 78)
+
+fig1 = plt.figure(figsize=(13.5, 4.9), dpi=300)
+
+ax1 = fig1.add_subplot(1, 2, 1)
+ax1.plot(dist_euclidiana_km, prox_euclidiana, '--', color='gray', lw=2.0, label='Espacio Contenedor Euclidiano ($e^{-d/d_0}$)')
+ax1.plot(dist_euclidiana_km, prox_relacional_csr, '-', color='navy', lw=2.5, label='Espacio Topológico Relacional $U_4$ (Cola larga CSR)')
+ax1.set_title('A. Superación del Espacio Euclidiano: Conectividad Relacional')
+ax1.set_xlabel('Distancia Métrica Física [km]'); ax1.set_ylabel('Intensidad de Interacción / Cercanía Funcional [%]')
+ax1.legend(fontsize=7.6, loc='upper right'); ax1.grid(True, alpha=0.3)
+
+ax2 = fig1.add_subplot(1, 2, 2)
+ax2.plot(t_mem, resp_bigdata_instantanea, '--', color='darkorange', lw=2.0, label='Empirismo Big Data / SIG Sin Memoria ($\\alpha = 1$)')
+ax2.plot(t_mem, resp_territorio_caputo, '-', color='crimson', lw=2.5, label='Reología Territorial con Memoria Caputo ($\\beta(t)$)')
+ax2.set_title('B. Ontología del Dato Espacial: Correlación vs. Memoria Histórica')
+ax2.set_xlabel('Tiempo Histórico Territorial [Años]'); ax2.set_ylabel('Impacto Estructural Acumulado [%]')
+ax2.set_ylim(0, 110); ax2.legend(fontsize=7.6, loc='upper right'); ax2.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.savefig('fig1_epistemologia_espacio_relacional.png', dpi=300)
+plt.close(fig1)
+
+fig2 = plt.figure(figsize=(13.5, 4.9), dpi=300)
+
+ax2a = fig2.add_subplot(1, 2, 1)
+ax2a.plot(presion_socioambiental, trayectoria_determinista, '--', color='gray', lw=2.0, label='Neo-Determinismo Ambiental Lineal')
+ax2a.plot(presion_socioambiental, trayectoria_agencia_aurea, '-', color='forestgreen', lw=2.5, label='Causalidad Circular $U_4$ (Agencia + Límite $\\Omega$)')
+ax2a.axvline(VENTANA_AUREA, color='navy', ls=':', lw=1.7, label=f'Gobernanza Comunitaria Áurea ($1/\\phi^2$ = {VENTANA_AUREA:.3f})')
+ax2a.axvline(OMEGA_GARGANTA, color='crimson', ls='--', lw=1.7, label=f'Umbral Físico Inviolable ($\\Omega$ = {OMEGA_GARGANTA:.4f})')
+ax2a.set_title('A. Fin del Determinismo: Agencia Social y Límites Biofísicos')
+ax2a.set_xlabel('Presión Socioambiental Normalizada'); ax2a.set_ylabel('Resiliencia y Bienestar Territorial [%]')
+ax2a.set_ylim(0, 110); ax2a.legend(fontsize=7.3, loc='lower left'); ax2a.grid(True, alpha=0.3)
+
+ax2b = fig2.add_subplot(1, 2, 2)
+ax2b.plot(permeabilidad_frontera * 100.0, coh_norm, '-', color='purple', lw=2.5, label='Cohesión Espectral del Territorio Vivo ($\\lambda_2$)')
+ax2b.axvline(VENTANA_AUREA * 100.0, color='forestgreen', ls=':', lw=1.8, label='Umbral Integración Relacional ($38.2\\%$)')
+ax2b.set_title('B. Epistemologías del Sur: Frontera Cartesiana vs. Robin')
+ax2b.set_xlabel('Permeabilidad / Reciprocidad de Frontera [%]'); ax2b.set_ylabel('Integridad Espectral Socioecológica $\\lambda_2$ [%]')
+ax2b.set_ylim(0, 110); ax2b.legend(fontsize=7.6, loc='lower right'); ax2b.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.savefig('fig2_epistemologia_agencia_saberes.png', dpi=300)
+plt.close(fig2)
